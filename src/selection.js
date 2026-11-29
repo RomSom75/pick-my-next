@@ -32,7 +32,7 @@ export function chooseNextSeason(show, watched, now = new Date()) {
     if (!aired) return null;
     const watchedCount=episodes.filter(e => watched.has(`${show.id}:${n}:${Number(e.episode_number ?? e.episode ?? e.number)}`)).length;
     if (watchedCount > 0 && watchedCount < episodes.length) return null;
-    if (watchedCount === 0) { const next=episodes[0]; return { season: n, episode:Number(next.episode_number ?? next.episode ?? next.number), episodeTitle:next.name || next.title, episodeThumbnail:next.still_path, airDate:next.air_date, remaining: episodes.length }; }
+    if (watchedCount === 0) { const next=episodes[0]; return { season: n, episode:Number(next.episode_number ?? next.episode ?? next.number), episodeTitle:next.name || next.title, episodeOverview:next.overview, episodeThumbnail:next.still_path, airDate:next.air_date, remaining: episodes.length }; }
   }
   return null;
 }
@@ -44,7 +44,7 @@ export function eligibleShows(listItems, details, watchedByShow, now = new Date(
     const show = details.get(id);
     if (!id || !show) continue;
     const next = chooseNextSeason({ ...show, id }, watchedByShow.get(id) || new Set(), now);
-    if (next) result.push({ id, imdb: item.ids?.imdb || item.imdb || show.imdb_id, title: item.title || show.name, poster: item.poster || show.poster_path, backdrop: show.backdrop_path, year: item.year || show.first_air_date?.slice(0,4), ...next });
+    if (next) result.push({ id, imdb: item.ids?.imdb || item.imdb || show.imdb_id, title: item.title || show.name, overview: show.overview, poster: item.poster || show.poster_path, backdrop: show.backdrop_path, year: item.year || show.first_air_date?.slice(0,4), ...next });
   }
   return result;
 }
