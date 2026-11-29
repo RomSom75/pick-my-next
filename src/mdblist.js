@@ -14,7 +14,7 @@ export class MDBListClient {
   }
   async listInfo(listId) { const ref=this.normalizeList(listId); const path=ref.id ? `/lists/${encodeURIComponent(ref.id)}` : ref.share ? `/lists/share/${encodeURIComponent(ref.share)}` : `/lists/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.name)}`; const result=await this.get(path); return Array.isArray(result) ? (result[0] || {}) : result; }
   async watchedEpisodes() { const out=[]; let cursor;
-    do { const p=await this.get('/sync/watched', { limit:'1000', mediatype:'episode', ...(cursor ? {cursor}: {}) }); out.push(...(p.episodes || p.items || [])); cursor=p.next_cursor || p.pagination?.next_cursor; } while(cursor);
+    do { const p=await this.get('/sync/watched', { limit:'1000', mediatype:'episode', ...(cursor ? {cursor}: {}) }); out.push(...(p.episodes || p.items || p.results || p.data || [])); cursor=p.next_cursor || p.pagination?.next_cursor || p.meta?.next_cursor; } while(cursor);
     return out;
   }
 }

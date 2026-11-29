@@ -4,11 +4,11 @@ export function normalizeListItems(payload) {
 }
 
 export function watchedEpisodeSet(payload) {
-  const episodes = payload?.episodes || payload?.items || [];
+  const episodes = payload?.episodes || payload?.items || payload?.results || payload?.data || [];
   return new Set(episodes.map(e => {
     const showId = e.show?.ids?.tmdb ?? e.show?.tmdb ?? e.ids?.show?.tmdb ?? e.ids?.tmdb ?? e.tmdb ?? e.show_id ?? e.parent_tmdb;
-    const season = e.season ?? e.season_num ?? e.season_number;
-    const episode = e.episode ?? e.number ?? e.episode_num ?? e.episode_number;
+    const season = e.season ?? e.season_num ?? e.season_number ?? e.show?.season?.number ?? e.show?.season_number;
+    const episode = e.episode ?? e.number ?? e.episode_num ?? e.episode_number ?? e.show?.episode?.number ?? e.show?.episode_number;
     return `${Number(showId)}:${Number(season)}:${Number(episode)}`;
   }).filter(key => !key.startsWith('NaN:')));
 }
