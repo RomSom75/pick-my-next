@@ -12,7 +12,8 @@ try {
     if (match && process.env[match[1]] === undefined) process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, '');
   }
 } catch {}
-const env=process.env, port=Number(env.PORT||7000), cache={at:0, eligible:[], pick:null, byKey:new Map()};
+const env=process.env, port=Number(env.PORT||7000), cache={at:0, eligible:[], pick:null, byKey:new Map(), lists:new Map(), watched:new Map(), details:new Map()};
+async function cached(map,key,ttl,load){const hit=map.get(key);if(hit&&Date.now()-hit.at<ttl)return hit.value;const value=Promise.resolve().then(load);map.set(key,{at:Date.now(),value});try{const result=await value;map.set(key,{at:Date.now(),value:result});return result;}catch(error){map.delete(key);throw error;}}
 const secretKey = createHash('sha256').update(env.PICK_SECRET || 'change-this-before-production').digest();
 function encodeConfig(config) { const iv=randomBytes(12); const cipher=createCipheriv('aes-256-gcm',secretKey,iv); const encrypted=Buffer.concat([cipher.update(JSON.stringify(config),'utf8'),cipher.final()]); return Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString('base64url'); }
 function decodeConfig(token) { try { const raw=Buffer.from(token,'base64url'); const decipher=createDecipheriv('aes-256-gcm',secretKey,raw.subarray(0,12)); decipher.setAuthTag(raw.subarray(12,28)); return JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)),decipher.final()]).toString('utf8')); } catch { return null; } }
@@ -36,15 +37,16 @@ function copyManifest(){navigator.clipboard?.writeText(base+'/manifest.json');}
 </script></body></html>`;
 async function compute(listOverride, configToken){
   const key=`${configToken||'env'}|${listOverride||'default'}`;
-  const cached=cache.byKey.get(key);
-  if(cached && Date.now()-cached.at<300_000) return cached.eligible;
+  const cachedResult=cache.byKey.get(key);
+  if(cachedResult && Date.now()-cachedResult.at<900_000) return cachedResult.eligible;
   const cfg=getConfig(configToken);
   if(!cfg.mdblistApiKey || !cfg.tmdbReadToken) throw new Error('Connecte MDBList et configure le jeton TMDb avant de charger le catalogue.');
   const md=new MDBListClient(cfg.mdblistApiKey), tm=new TMDBClient(cfg.tmdbReadToken,env.TMDB_LANGUAGE||'fr-FR');
-  const lists=await Promise.all((listOverride || cfg.listIds || '').split(',').map(x=>x.trim()).filter(Boolean).map(x=>md.listItems(x)));
+  const listRefs=(listOverride || cfg.listIds || '').split(',').map(x=>x.trim()).filter(Boolean);
+  const lists=await Promise.all(listRefs.map(x=>cached(cache.lists,`${cfg.mdblistApiKey}:${x}`,1_800_000,()=>md.listItems(x))));
   const items=[...new Map(lists.flat().map(x=>[x.ids?.tmdb??x.tmdb??x.show?.ids?.tmdb,x])).values()];
-  const watched=watchedEpisodeSet({episodes:await md.watchedEpisodes()}); const ids=items.map(x=>Number(x.ids?.tmdb??x.tmdb??x.show?.ids?.tmdb)).filter(Boolean);
-  const details=new Map(await Promise.all(ids.map(async id=>[id,await tm.show(id)]))); const byShow=new Map(ids.map(id=>[id,new Set([...watched].filter(k=>k.startsWith(`${id}:`)))]));
+  const watched=watchedEpisodeSet({episodes:await cached(cache.watched,cfg.mdblistApiKey,300_000,()=>md.watchedEpisodes())}); const ids=items.map(x=>Number(x.ids?.tmdb??x.tmdb??x.show?.ids?.tmdb)).filter(Boolean);
+  const details=new Map(await Promise.all(ids.map(async id=>[id,await cached(cache.details,`${cfg.tmdbReadToken}:${id}`,1_800_000,()=>tm.show(id))]))); const byShow=new Map(ids.map(id=>[id,new Set([...watched].filter(k=>k.startsWith(`${id}:`)))]));
   const eligible=eligibleShows(items,details,byShow); cache.byKey.set(key,{at:Date.now(),eligible}); cache.eligible=eligible; cache.at=Date.now(); return eligible;
 }
 const configPage = () => `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pick My Next — Configure</title><style>
@@ -74,7 +76,7 @@ const server=createServer(async (req,res)=>{try{
     const input=JSON.parse(body || '{}');
     if(!input.mdblistApiKey || !input.tmdbReadToken || !input.listIds) return json(res,400,{error:'Renseigne la clé MDBList, le jeton TMDb et au moins une liste.'});
     const token=encodeConfig({mdblistApiKey:String(input.mdblistApiKey).trim(),tmdbReadToken:String(input.tmdbReadToken).trim(),listIds:String(input.listIds).trim(),groups:Array.isArray(input.groups)?input.groups:[]});
-    cache.at=0; cache.eligible=[]; cache.pick=null; cache.byKey.clear();
+    cache.at=0; cache.eligible=[]; cache.pick=null; cache.byKey.clear(); cache.lists.clear(); cache.watched.clear(); cache.details.clear();
     return json(res,200,{ok:true,installUrl:`${u.origin}/u/${token}/manifest.json`});
   }
   if(req.method==='POST'&&u.pathname==='/api/check') {
