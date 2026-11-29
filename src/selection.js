@@ -44,7 +44,7 @@ export function eligibleShows(listItems, details, watchedByShow, now = new Date(
     const show = details.get(id);
     if (!id || !show) continue;
     const next = chooseNextSeason({ ...show, id }, watchedByShow.get(id) || new Set(), now);
-    if (next) result.push({ id, imdb: item.ids?.imdb || item.imdb || show.imdb_id, title: item.title || show.name, overview: show.overview, poster: item.poster || show.poster_path, backdrop: show.backdrop_path, year: item.year || show.first_air_date?.slice(0,4), ...next });
+    if (next) result.push({ id, imdb: item.ids?.imdb || item.imdb || show.imdb_id, title: item.title || show.name, overview: show.overview, genres: (show.genres || []).map(g => g.name).filter(Boolean), seasonCount: show.number_of_seasons || (show.seasons || []).length, episodes: (show.seasons || []).flatMap(s => (s.episodes || []).map(e => ({ season: Number(s.season_number), episode: Number(e.episode_number), title: e.name || e.title, overview: e.overview, airDate: e.air_date, thumbnail: e.still_path }))), poster: item.poster || show.poster_path, backdrop: show.backdrop_path, year: item.year || show.first_air_date?.slice(0,4), ...next });
   }
   return result;
 }
