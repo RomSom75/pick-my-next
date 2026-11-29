@@ -4,7 +4,16 @@ export function normalizeListItems(payload) {
 }
 
 export function watchedEpisodeSet(payload) {
-  const episodes = payload?.episodes || payload?.items || payload?.results || payload?.data || [];
+  const episodes = [];
+  const visit = value => {
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) return value.forEach(visit);
+    const hasEpisodeCoordinates = value.season != null || value.season_num != null || value.season_number != null || value.show?.season != null;
+    const hasEpisodeNumber = value.episode != null || value.number != null || value.episode_num != null || value.episode_number != null || value.show?.episode != null;
+    if (hasEpisodeCoordinates && hasEpisodeNumber && (value.show || value.ids || value.tmdb || value.show_id || value.parent_tmdb)) episodes.push(value);
+    Object.values(value).forEach(child => { if (child && typeof child === 'object') visit(child); });
+  };
+  visit(payload);
   return new Set(episodes.map(e => {
     const showId = e.show?.ids?.tmdb ?? e.show?.tmdb ?? e.ids?.show?.tmdb ?? e.ids?.tmdb ?? e.tmdb ?? e.show_id ?? e.parent_tmdb;
     const season = e.season ?? e.season_num ?? e.season_number ?? e.show?.season?.number ?? e.show?.season_number;
