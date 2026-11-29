@@ -5,7 +5,12 @@ export function normalizeListItems(payload) {
 
 export function watchedEpisodeSet(payload) {
   const episodes = payload?.episodes || payload?.items || [];
-  return new Set(episodes.map(e => `${Number(e.show ?? e.show_id ?? e.ids?.show?.tmdb ?? e.parent_tmdb)}:${Number(e.season ?? e.season_num)}:${Number(e.episode ?? e.number ?? e.episode_num)}`));
+  return new Set(episodes.map(e => {
+    const showId = e.show?.ids?.tmdb ?? e.show?.tmdb ?? e.ids?.show?.tmdb ?? e.ids?.tmdb ?? e.tmdb ?? e.show_id ?? e.parent_tmdb;
+    const season = e.season ?? e.season_num ?? e.season_number;
+    const episode = e.episode ?? e.number ?? e.episode_num ?? e.episode_number;
+    return `${Number(showId)}:${Number(season)}:${Number(episode)}`;
+  }).filter(key => !key.startsWith('NaN:')));
 }
 
 export function chooseNextSeason(show, watched, now = new Date()) {
