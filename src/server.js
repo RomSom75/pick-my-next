@@ -12,12 +12,12 @@ try {
     if (match && process.env[match[1]] === undefined) process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, '');
   }
 } catch {}
-const env=process.env, port=Number(env.PORT||7000), cache={at:0, eligible:[], pick:null};
+const env=process.env, port=Number(env.PORT||7000), cache={at:0, eligible:[], pick:null, lastPicks:new Map()};
 const secretKey = createHash('sha256').update(env.PICK_SECRET || 'change-this-before-production').digest();
 function encodeConfig(config) { const iv=randomBytes(12); const cipher=createCipheriv('aes-256-gcm',secretKey,iv); const encrypted=Buffer.concat([cipher.update(JSON.stringify(config),'utf8'),cipher.final()]); return Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString('base64url'); }
 function decodeConfig(token) { try { const raw=Buffer.from(token,'base64url'); const decipher=createDecipheriv('aes-256-gcm',secretKey,raw.subarray(0,12)); decipher.setAuthTag(raw.subarray(12,28)); return JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)),decipher.final()]).toString('utf8')); } catch { return null; } }
 const getConfig = token => { const decoded=token ? decodeConfig(token) : null; return decoded || {mdblistApiKey:env.MDBLIST_API_KEY,tmdbReadToken:env.TMDB_READ_TOKEN,listIds:env.MDBLIST_LIST_IDS}; };
-const json=(res,status,body)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','access-control-allow-origin':'*'});res.end(JSON.stringify(body));};
+const json=(res,status,body)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','access-control-allow-origin':'*','cache-control':'no-store, no-cache, max-age=0, must-revalidate'});res.end(JSON.stringify(body));};
 const page = (req) => `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pick My Next</title><style>
@@ -63,7 +63,7 @@ const server=createServer(async (req,res)=>{try{
   const catalogMatch=u.pathname.match(/^\/u\/([^/]+)\/catalog\/series\/pick-next\.json$/);
   if(req.method==='GET'&&catalogMatch){const token=catalogMatch[1],cfg=getConfig(token),groups=cfg.groups?.length?cfg.groups:[{name:'Pick My Next'}];return json(res,200,{metas:groups.map((group,index)=>({id:`pick-next:${index}`,type:'series',name:group.name||`Pick My Next ${index+1}`,poster:group.poster||undefined,description:'Clique pour lancer un nouveau tirage.',behaviorHints:{defaultVideoId:null}}))});}
   const metaMatch=decodedPath.match(/^\/u\/([^/]+)\/meta\/series\/pick-next:(\d+)(?::[^/]+)?\.json$/i);
-  if(req.method==='GET'&&metaMatch){const [,token,index]=metaMatch,cfg=getConfig(token),group=cfg.groups?.[Number(index)]||{},eligible=await compute(group.listIds?.join(',')||undefined,token),pick=randomPick(eligible);if(!pick)return json(res,200,{cacheMaxAge:0,meta:{id:`pick-next:${index}`,type:'series',name:group.name||`Pick My Next ${Number(index)+1}`,poster:group.poster||undefined,behaviorHints:{cacheMaxAge:0},videos:[]}});const pickId=`pick-next:${index}:${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`,mediaId=pick.imdb||`tmdb:${pick.id}`,videoId=`${mediaId}:${pick.season}:${pick.episode}`,summary=`${pick.title} · saison ${pick.season}, épisode ${pick.episode} : ${pick.episodeTitle||'épisode sélectionné'}.`,videos=(pick.episodes||[]).map(e=>({id:`${mediaId}:${e.season}:${e.episode}`,title:e.title||`S${e.season}E${e.episode}`,season:e.season,episode:e.episode,released:e.airDate,overview:e.overview||'',thumbnail:e.thumbnail?`https://image.tmdb.org/t/p/w780${e.thumbnail}`:undefined}));return json(res,200,{cacheMaxAge:0,meta:{id:pickId,type:'series',name:pick.title,poster:pick.poster||undefined,background:`https://image.tmdb.org/t/p/w1280${pick.backdrop}`,description:pick.overview||summary,overview:pick.overview||summary,genres:pick.genres||[],releaseInfo:pick.year||undefined,behaviorHints:{cacheMaxAge:0,defaultVideoId:videoId},videos}});}
+  if(req.method==='GET'&&metaMatch){const [,token,index]=metaMatch,cfg=getConfig(token),group=cfg.groups?.[Number(index)]||{},eligible=await compute(group.listIds?.join(',')||undefined,token),pickKey=`${token}:${index}`,previous=cache.lastPicks.get(pickKey),candidates=eligible.length>1?eligible.filter(item=>item.id!==previous):eligible,pick=randomPick(candidates);if(!pick)return json(res,200,{cacheMaxAge:0,meta:{id:`pick-next:${index}`,type:'series',name:group.name||`Pick My Next ${Number(index)+1}`,poster:group.poster||undefined,behaviorHints:{cacheMaxAge:0},videos:[]}});cache.lastPicks.set(pickKey,pick.id);const pickId=`pick-next:${index}:${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`,mediaId=pick.imdb||`tmdb:${pick.id}`,videoId=`${mediaId}:${pick.season}:${pick.episode}`,summary=`${pick.title} · saison ${pick.season}, épisode ${pick.episode} : ${pick.episodeTitle||'épisode sélectionné'}.`,videos=(pick.episodes||[]).map(e=>({id:`${mediaId}:${e.season}:${e.episode}`,title:e.title||`S${e.season}E${e.episode}`,season:e.season,episode:e.episode,released:e.airDate,overview:e.overview||'',thumbnail:e.thumbnail?`https://image.tmdb.org/t/p/w780${e.thumbnail}`:undefined}));return json(res,200,{cacheMaxAge:0,meta:{id:pickId,type:'series',name:pick.title,poster:pick.poster||undefined,background:`https://image.tmdb.org/t/p/w1280${pick.backdrop}`,description:pick.overview||summary,overview:pick.overview||summary,genres:pick.genres||[],releaseInfo:pick.year||undefined,behaviorHints:{cacheMaxAge:0,defaultVideoId:videoId},videos}});}
   const streamMatch=decodedPath.match(/^\/u\/([^/]+)\/stream\/series\/pick-next:(\d+)(?::[^/]+)?\.json$/i);
   if(req.method==='GET'&&streamMatch)return json(res,200,{streams:[],cacheMaxAge:0});
   if(req.method==='GET'&&u.pathname==='/manifest.json') return json(res,200,manifest);
@@ -72,7 +72,7 @@ const server=createServer(async (req,res)=>{try{
     const input=JSON.parse(body || '{}');
     if(!input.mdblistApiKey || !input.tmdbReadToken || !input.listIds) return json(res,400,{error:'Renseigne la clé MDBList, le jeton TMDb et au moins une liste.'});
     const token=encodeConfig({mdblistApiKey:String(input.mdblistApiKey).trim(),tmdbReadToken:String(input.tmdbReadToken).trim(),listIds:String(input.listIds).trim(),groups:Array.isArray(input.groups)?input.groups:[]});
-    cache.at=0; cache.eligible=[]; cache.pick=null;
+    cache.at=0; cache.eligible=[]; cache.pick=null; cache.lastPicks.clear();
     return json(res,200,{ok:true,installUrl:`${u.origin}/u/${token}/manifest.json`});
   }
   if(req.method==='POST'&&u.pathname==='/api/check') {
