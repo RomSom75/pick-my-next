@@ -58,6 +58,8 @@ const server=createServer(async (req,res)=>{try{
   if(req.method==='GET'&&u.pathname==='/') {res.writeHead(302,{location:'/configure'});return res.end();}
   if(req.method==='GET'&&u.pathname==='/health') return json(res,200,{ok:true,service:'pick-my-next'});
   const tokenMatch=u.pathname.match(/^\/u\/([^/]+)\/manifest\.json$/);
+  const configureTokenMatch=u.pathname.match(/^\/u\/([^/]+)\/configure\/?$/);
+  if(req.method==='GET'&&configureTokenMatch){res.writeHead(302,{location:'/configure'});return res.end();}
   const catalogToken=u.pathname.match(/^\/u\/([^/]+)\/catalog\/series\/pick-next\.json$/)?.[1];
   if(req.method==='GET'&&tokenMatch){const cfg=getConfig(tokenMatch[1]);return json(res,200,{...manifest,manifestUrl:`${u.origin}/u/${tokenMatch[1]}/manifest.json`,catalogs:[{type:'series',id:'pick-next',name:'Pick My Next'}]});}
   const catalogMatch=u.pathname.match(/^\/u\/([^/]+)\/catalog\/series\/pick-next\.json$/);
